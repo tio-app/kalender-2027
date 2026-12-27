@@ -350,15 +350,15 @@
               <p class="tip">Foto hanya dipakai di browser ini dan tidak dikirim ke mana-mana.</p>
             </div>
             <div class="control-section">
-              <button id="downloadBtn" class="btn btn-primary" style="width:100%;">Download PDF</button>
-              <p class="tip">Nanti browser akan membuka menu cetak. Pilih “Save as PDF”.</p>
+              <button id="downloadBtn" class="btn btn-primary" style="width:100%;">Download JPG</button>
+              <p class="tip">JPG dirender langsung sesuai ukuran kertas yang lo pilih, tanpa margin kosong dari browser.</p>
             </div>
           </aside>
 
           <div class="preview-shell">
             <div class="preview-bar">
               <span class="preview-status"><i class="status-dot"></i> Preview langsung</span>
-              <button class="print-btn" id="previewDownload">Download PDF</button>
+              <button class="print-btn" id="previewDownload">Download JPG</button>
             </div>
             <article class="calendar-page" id="calendarPage">
               <div class="calendar-cover" id="calendarCover">
@@ -389,7 +389,7 @@
           <div class="steps">
             <div class="step"><div class="step-num">01</div><h3>Atur kalender</h3><p>Masukkan nama, kalimat pendek, warna, atau foto utama.</p></div>
             <div class="step"><div class="step-num">02</div><h3>Lihat preview</h3><p>Perubahannya langsung kelihatan di halaman kalender.</p></div>
-            <div class="step"><div class="step-num">03</div><h3>Download</h3><p>Klik download lalu simpan hasilnya sebagai PDF siap cetak.</p></div>
+            <div class="step"><div class="step-num">03</div><h3>Download</h3><p>Klik download lalu simpan JPG sesuai ukuran kertas yang lo pilih.</p></div>
           </div>
         </section>
       </div>
@@ -415,7 +415,7 @@
         <p>Kalau belum bisa, nggak apa-apa. Doain aja tahun depan rezeki yang bikin lancar, biar gue bisa terus bikin hal-hal gratis lainnya wkwk 🤍</p>
       </div>
       <button class="modal-sawer" id="sawerBtn">Sawer seikhlasnya 💚</button>
-      <button class="modal-download" id="modalDownload">lanjut download kalender</button>
+      <button class="modal-download" id="modalDownload">lanjut download JPG</button>
       <div class="modal-note">Kalender ini tetap gratis. Dukungan sepenuhnya sukarela.</div>
     </div>
   </div>
@@ -532,15 +532,224 @@
 
     function openSupport() { modal.classList.add('show'); document.body.style.overflow = 'hidden'; }
     function closeSupport() { modal.classList.remove('show'); document.body.style.overflow = ''; }
-    function startPrint() {
+
+    const paperSizes = {
+      'a4-portrait': [210, 297],
+      'a3-portrait': [297, 420],
+      'a2-portrait': [420, 594],
+      'a1-portrait': [594, 841],
+      'a0-portrait': [841, 1189]
+    };
+
+    function roundedRect(ctx, x, y, width, height, radius) {
+      const r = Math.min(radius, width / 2, height / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + width, y, x + width, y + height, r);
+      ctx.arcTo(x + width, y + height, x, y + height, r);
+      ctx.arcTo(x, y + height, x, y, r);
+      ctx.arcTo(x, y, x + width, y, r);
+      ctx.closePath();
+    }
+
+    function drawCoverPhoto(ctx, image, x, y, width, height) {
+      if (!image || !image.naturalWidth) return;
+      const ratio = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+      const drawWidth = image.naturalWidth * ratio;
+      const drawHeight = image.naturalHeight * ratio;
+      ctx.drawImage(image, x + (width - drawWidth) / 2, y + (height - drawHeight) / 2, drawWidth, drawHeight);
+    }
+
+    function drawMonthToCanvas(ctx, monthIndex, x, y, width, height) {
+      const titleSize = Math.max(15, Math.round(width / 29));
+      const smallSize = Math.max(9, Math.round(width / 48));
+      const daySize = Math.max(10, Math.round(width / 43));
+      const firstDay = new Date(2027, monthIndex, 1).getDay();
+      const lastDate = new Date(2027, monthIndex + 1, 0).getDate();
+      const rowHeight = Math.max(15, Math.floor((height - titleSize - smallSize - 13) / 6));
+      const cellWidth = width / 7;
+
+      ctx.fillStyle = '#183229';
+      ctx.font = `900 ${titleSize}px Inter, Arial, sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.fillText(months[monthIndex], x, y + titleSize);
+      ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#b6e88e';
+      ctx.lineWidth = Math.max(2, Math.round(width / 180));
+      ctx.beginPath();
+      ctx.moveTo(x, y + titleSize + 7);
+      ctx.lineTo(x + width, y + titleSize + 7);
+      ctx.stroke();
+
+      ctx.font = `800 ${smallSize}px Inter, Arial, sans-serif`;
+      ctx.fillStyle = '#74857c';
+      ctx.textAlign = 'center';
+      weekdays.forEach((weekday, index) => ctx.fillText(weekday, x + cellWidth * index + cellWidth / 2, y + titleSize + smallSize + 16));
+
+      for (let day = 1; day <= lastDate; day++) {
+        const position = firstDay + day - 1;
+        const row = Math.floor(position / 7);
+        const column = position % 7;
+        const iso = `2027-${String(monthIndex + 1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+        const holiday = holidayByDate[iso];
+        const weekend = column === 0 || column === 6;
+        ctx.fillStyle = holiday?.type === 'national' ? '#e26d5a' : holiday?.type === 'joint' ? '#bd7928' : weekend ? '#e26d5a' : '#183229';
+        ctx.font = `${holiday ? '900' : '500'} ${daySize}px Inter, Arial, sans-serif`;
+        const textY = y + titleSize + smallSize + 28 + row * rowHeight;
+        ctx.fillText(String(day), x + cellWidth * column + cellWidth / 2, textY);
+        if (holiday) {
+          ctx.strokeStyle = ctx.fillStyle;
+          ctx.lineWidth = Math.max(1, Math.round(width / 280));
+          ctx.beginPath();
+          ctx.moveTo(x + cellWidth * column + cellWidth * .27, textY + 4);
+          ctx.lineTo(x + cellWidth * column + cellWidth * .73, textY + 4);
+          ctx.stroke();
+        }
+      }
+      ctx.textAlign = 'left';
+    }
+
+    async function loadCoverPhoto() {
+      const source = coverImage.getAttribute('src');
+      if (!source) return null;
+      return new Promise(resolve => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => resolve(null);
+        image.src = source;
+      });
+    }
+
+    async function createCalendarJpg() {
+      const [widthMm, heightMm] = paperSizes[formatSelect.value] || paperSizes['a4-portrait'];
+      const dpi = widthMm >= 420 ? 120 : 150;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(widthMm / 25.4 * dpi);
+      canvas.height = Math.round(heightMm / 25.4 * dpi);
+      const ctx = canvas.getContext('2d');
+      const width = canvas.width;
+      const height = canvas.height;
+      const margin = Math.round(width * .045);
+      const contentWidth = width - margin * 2;
+      const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#b6e88e';
+      const accentStrong = getComputedStyle(document.documentElement).getPropertyValue('--accent-strong').trim() || '#76c95a';
+      const image = await loadCoverPhoto();
+      const title = titleInput.value.trim() || 'Kalender versi lo';
+      const subtitle = subtitleInput.value.trim() || 'semoga tahun ini lebih baik';
+      const footer = footerInput.value.trim();
+
+      ctx.fillStyle = '#fffef8';
+      ctx.fillRect(0, 0, width, height);
+
+      const coverY = margin;
+      const coverHeight = Math.round(height * .205);
+      ctx.save();
+      roundedRect(ctx, margin, coverY, contentWidth, coverHeight, Math.round(width * .018));
+      ctx.clip();
+      const gradient = ctx.createLinearGradient(margin, coverY, margin + contentWidth, coverY + coverHeight);
+      gradient.addColorStop(0, '#123527');
+      gradient.addColorStop(1, accentStrong);
+      ctx.fillStyle = gradient;
+      ctx.fillRect(margin, coverY, contentWidth, coverHeight);
+      drawCoverPhoto(ctx, image, margin, coverY, contentWidth, coverHeight);
+      if (image) {
+        const overlay = ctx.createLinearGradient(0, coverY, 0, coverY + coverHeight);
+        overlay.addColorStop(0, 'rgba(9,27,18,.15)');
+        overlay.addColorStop(1, 'rgba(9,27,18,.82)');
+        ctx.fillStyle = overlay;
+        ctx.fillRect(margin, coverY, contentWidth, coverHeight);
+      }
+      ctx.restore();
+
+      const coverX = margin + Math.round(contentWidth * .055);
+      const coverTextY = coverY + coverHeight - Math.round(coverHeight * .18);
+      ctx.fillStyle = '#f8fff2';
+      ctx.textAlign = 'left';
+      ctx.font = `800 ${Math.max(13, Math.round(width / 78))}px Inter, Arial, sans-serif`;
+      ctx.fillText(title.toUpperCase(), coverX, coverTextY - Math.round(coverHeight * .48));
+      ctx.font = `950 ${Math.max(48, Math.round(width / 12))}px Inter, Arial, sans-serif`;
+      ctx.fillText('2027', coverX, coverTextY);
+      ctx.font = `500 ${Math.max(12, Math.round(width / 82))}px Inter, Arial, sans-serif`;
+      ctx.fillStyle = 'rgba(248,255,242,.82)';
+      ctx.fillText(subtitle, coverX, coverTextY + Math.round(coverHeight * .16));
+
+      const gridY = coverY + coverHeight + Math.round(height * .022);
+      const gridGapX = Math.round(contentWidth * .025);
+      const gridGapY = Math.round(height * .012);
+      const monthWidth = (contentWidth - gridGapX * 2) / 3;
+      const gridHeight = Math.round(height * .365);
+      const monthHeight = (gridHeight - gridGapY * 3) / 4;
+      months.forEach((_, index) => {
+        const col = index % 3;
+        const row = Math.floor(index / 3);
+        drawMonthToCanvas(ctx, index, margin + col * (monthWidth + gridGapX), gridY + row * (monthHeight + gridGapY), monthWidth, monthHeight);
+      });
+
+      let infoY = gridY + gridHeight + Math.round(height * .018);
+      ctx.fillStyle = '#e26d5a';
+      ctx.beginPath(); ctx.arc(margin + 5, infoY + 5, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#74857c';
+      ctx.font = `600 ${Math.max(10, Math.round(width / 105))}px Inter, Arial, sans-serif`;
+      ctx.fillText('Libur nasional', margin + 16, infoY + 9);
+      ctx.fillStyle = '#bd7928';
+      ctx.beginPath(); ctx.arc(margin + 142, infoY + 5, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#74857c';
+      ctx.fillText('Cuti bersama', margin + 153, infoY + 9);
+      infoY += Math.round(height * .025);
+      ctx.fillStyle = '#183229';
+      ctx.font = `900 ${Math.max(15, Math.round(width / 65))}px Inter, Arial, sans-serif`;
+      ctx.fillText('Hari libur & cuti bersama 2027', margin, infoY);
+      infoY += Math.round(height * .018);
+      ctx.fillStyle = '#74857c';
+      ctx.font = `500 ${Math.max(9, Math.round(width / 125))}px Inter, Arial, sans-serif`;
+      ctx.fillText('Tanggal dan keterangan mengikuti SKB 3 Menteri.', margin, infoY);
+      infoY += Math.round(height * .025);
+
+      const listTop = infoY;
+      const listGapX = Math.round(contentWidth * .035);
+      const listWidth = (contentWidth - listGapX) / 2;
+      const listRowHeight = Math.max(19, Math.round(height * .018));
+      holidayData.forEach((item, index) => {
+        const column = index < Math.ceil(holidayData.length / 2) ? 0 : 1;
+        const row = column === 0 ? index : index - Math.ceil(holidayData.length / 2);
+        const x = margin + column * (listWidth + listGapX);
+        const y = listTop + row * listRowHeight;
+        const date = new Date(`${item.date}T00:00:00`);
+        const dateText = `${date.getDate()} ${monthShort[date.getMonth()]}`;
+        ctx.fillStyle = item.type === 'national' ? '#e26d5a' : '#bd7928';
+        ctx.font = `900 ${Math.max(9, Math.round(width / 126))}px Inter, Arial, sans-serif`;
+        ctx.fillText(dateText, x, y);
+        ctx.fillStyle = '#183229';
+        ctx.font = `500 ${Math.max(9, Math.round(width / 136))}px Inter, Arial, sans-serif`;
+        const label = item.label.length > 38 ? `${item.label.slice(0, 37)}…` : item.label;
+        ctx.fillText(label, x + Math.round(listWidth * .18), y);
+      });
+
+      if (footer) {
+        ctx.strokeStyle = '#d9e1d7';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(margin, height - margin - 22); ctx.lineTo(width - margin, height - margin - 22); ctx.stroke();
+        ctx.fillStyle = '#183229';
+        ctx.font = `700 ${Math.max(10, Math.round(width / 110))}px Inter, Arial, sans-serif`;
+        ctx.fillText(footer, margin, height - margin);
+      }
+      return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('JPG gagal dibuat')), 'image/jpeg', .94));
+    }
+
+    async function downloadJpg() {
       closeSupport();
-      const imageReady = !coverImage.src || coverImage.complete
-        ? Promise.resolve()
-        : new Promise(resolve => {
-            coverImage.addEventListener('load', resolve, { once:true });
-            coverImage.addEventListener('error', resolve, { once:true });
-          });
-      imageReady.then(() => setTimeout(() => window.print(), 120));
+      try {
+        const blob = await createCalendarJpg();
+        const link = document.createElement('a');
+        link.download = `kalender-2027-${formatSelect.value}.jpg`;
+        link.href = URL.createObjectURL(blob);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      } catch (error) {
+        alert('JPG belum berhasil dibuat. Coba lagi ya bro.');
+        console.error(error);
+      }
     }
 
     titleInput.addEventListener('input', updateText);
@@ -557,7 +766,7 @@
     });
     document.getElementById('downloadBtn').addEventListener('click', openSupport);
     document.getElementById('previewDownload').addEventListener('click', openSupport);
-    document.getElementById('modalDownload').addEventListener('click', startPrint);
+    document.getElementById('modalDownload').addEventListener('click', downloadJpg);
     document.getElementById('closeModal').addEventListener('click', closeSupport);
     modal.addEventListener('click', e => { if (e.target === modal) closeSupport(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSupport(); });
