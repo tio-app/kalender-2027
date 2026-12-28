@@ -160,9 +160,9 @@
     .cover-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; z-index: -2; }
     .calendar-cover.has-image .cover-image { display: block; }
     .cover-copy { position: relative; }
-    .cover-kicker { font-size: 10px; letter-spacing: .18em; text-transform: uppercase; opacity: .7; font-weight: 800; margin-bottom: 9px; }
+    .cover-kicker { font-size: 14px; letter-spacing: .12em; text-transform: uppercase; opacity: .84; font-weight: 850; margin-bottom: 10px; }
     .cover-title { margin: 0; font-size: clamp(38px, 7vw, 73px); letter-spacing: -.08em; line-height: .84; }
-    .cover-subtitle { margin: 12px 0 0; font-size: 13px; opacity: .78; }
+    .cover-subtitle { margin: 14px 0 0; font-size: 17px; opacity: .86; }
     .calendar-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px 12px; }
     .month { min-width: 0; }
     .month-name { color: var(--ink); font-size: 13px; font-weight: 900; letter-spacing: -.02em; padding-bottom: 5px; border-bottom: 2px solid var(--accent); margin-bottom: 5px; }
@@ -560,6 +560,16 @@
       ctx.drawImage(image, x + (width - drawWidth) / 2, y + (height - drawHeight) / 2, drawWidth, drawHeight);
     }
 
+    function fitCanvasFont(ctx, text, maxSize, minSize, maxWidth, weight) {
+      let size = maxSize;
+      while (size > minSize) {
+        ctx.font = `${weight} ${size}px Inter, Arial, sans-serif`;
+        if (ctx.measureText(text).width <= maxWidth) return size;
+        size -= 1;
+      }
+      return minSize;
+    }
+
     function drawMonthToCanvas(ctx, monthIndex, x, y, width, height) {
       const titleSize = Math.max(15, Math.round(width / 29));
       const smallSize = Math.max(9, Math.round(width / 48));
@@ -664,11 +674,14 @@
       const coverTextY = coverY + coverHeight - Math.round(coverHeight * .18);
       ctx.fillStyle = '#f8fff2';
       ctx.textAlign = 'left';
-      ctx.font = `800 ${Math.max(13, Math.round(width / 78))}px Inter, Arial, sans-serif`;
-      ctx.fillText(title.toUpperCase(), coverX, coverTextY - Math.round(coverHeight * .48));
+      const titleText = title.toUpperCase();
+      const titleSize = fitCanvasFont(ctx, titleText, Math.max(24, Math.round(width / 46)), 16, contentWidth * .82, 850);
+      ctx.font = `850 ${titleSize}px Inter, Arial, sans-serif`;
+      ctx.fillText(titleText, coverX, coverTextY - Math.round(coverHeight * .48));
       ctx.font = `950 ${Math.max(48, Math.round(width / 12))}px Inter, Arial, sans-serif`;
       ctx.fillText('2027', coverX, coverTextY);
-      ctx.font = `500 ${Math.max(12, Math.round(width / 82))}px Inter, Arial, sans-serif`;
+      const subtitleSize = fitCanvasFont(ctx, subtitle, Math.max(19, Math.round(width / 62)), 13, contentWidth * .82, 600);
+      ctx.font = `600 ${subtitleSize}px Inter, Arial, sans-serif`;
       ctx.fillStyle = 'rgba(248,255,242,.82)';
       ctx.fillText(subtitle, coverX, coverTextY + Math.round(coverHeight * .16));
 
